@@ -1,0 +1,15 @@
+{
+  "name": "your-tauri-app",
+  "version": "0.1.0",
+  "description": "A Tauri App",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "vite": "^5.0.0"
+  }
+}

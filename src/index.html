@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>BAT 脚本管理器</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: sans-serif; }
+    body { padding: 20px; background: #f5f5f5; }
+    .container { display: flex; gap: 20px; height: calc(100vh - 40px); }
+    
+    .left {
+      width: 350px;
+      background: white;
+      border-radius: 8px;
+      padding: 15px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    
+    .right {
+      flex: 1;
+      background: white;
+      border-radius: 8px;
+      padding: 15px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .script-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      border-bottom: 1px solid #eee;
+    }
+
+    button {
+      padding: 6px 12px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      background: #42b983;
+      color: white;
+    }
+
+    button.danger { background: #f56c6c; }
+
+    textarea {
+      flex: 1;
+      margin-top: 10px;
+      padding: 10px;
+      font-family: Consolas;
+      font-size: 14px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      resize: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <!-- 左侧：脚本列表 -->
+    <div class="left">
+      <h3>BAT 脚本列表</h3>
+      <br>
+      <div id="fileList"></div>
+      <br>
+      <button onclick="loadBatFiles()">刷新列表</button>
+    </div>
+
+    <!-- 右侧：编辑区域 -->
+    <div class="right">
+      <h3>编辑内容</h3>
+      <div style="display: flex; gap:10px; margin-top:10px;">
+        <button onclick="saveCurrentBat()">保存修改</button>
+      </div>
+      <textarea id="editor"></textarea>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@tauri-apps/api@2"></script>
+  <script>
+    let currentFile = null;
+
+    // 加载所有 .bat 文件
+    async function loadBatFiles() {
+      const files = await TAURI.invoke("list_bat_files");
+      const list = document.getElementById("fileList");
+      list.innerHTML = "";
+
+      files.forEach(file => {
+        const div = document.createElement("div");
+        div.className = "script-item";
+
+        div.innerHTML = `
+          <span>${file}</span>
+          <div style="display:flex;gap:6px;">
+            <button onclick="editBat('${file}')">编辑</button>
+            <button onclick="runBat('${file}')">运行</button>
+          </div>
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    // 编辑文件
+    async function editBat(filename) {
+      currentFile = filename;
+      const content = await TAURI.invoke("read_file", { path: filename });
+      document.getElementById("editor").value = content;
+    }
+
+    // 保存文件
+    async function saveCurrentBat() {
+      if (!currentFile) return alert("请先选择文件");
+      const content = document.getElementById("editor").value;
+      await TAURI.invoke("write_file", { path: currentFile, content });
+      alert("保存成功！");
+    }
+
+    // 运行 BAT
+    async function runBat(filename) {
+      await TAURI.invoke("run_bat", { path: filename });
+    }
+
+    // 初始化
+    window.onload = loadBatFiles;
+  </script>
+</body>
+</html>
