@@ -2,7 +2,8 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <title>BAT 脚本管理器</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>脚本管理器</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; font-family: sans-serif; }
     body { padding: 20px; background: #f5f5f5; }
@@ -14,6 +15,8 @@
       border-radius: 8px;
       padding: 15px;
       box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+      display: flex;
+      flex-direction: column;
     }
     
     .right {
@@ -26,12 +29,45 @@
       flex-direction: column;
     }
 
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 15px;
+    }
+
+    .path-config {
+      background: #e8f5e9;
+      border-radius: 6px;
+      padding: 10px;
+      margin-bottom: 15px;
+    }
+
+    .path-config label {
+      display: block;
+      font-size: 12px;
+      color: #666;
+      margin-bottom: 5px;
+    }
+
+    .path-config input {
+      width: 100%;
+      padding: 6px 10px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+
     .script-item {
       display: flex;
       justify-content: space-between;
       align-items: center;
       padding: 8px 10px;
       border-bottom: 1px solid #eee;
+    }
+
+    .script-item:hover {
+      background: #f8f9fa;
     }
 
     button {
@@ -41,19 +77,50 @@
       cursor: pointer;
       background: #42b983;
       color: white;
+      font-size: 13px;
+    }
+
+    button:hover {
+      background: #3aa876;
     }
 
     button.danger { background: #f56c6c; }
+    button.danger:hover { background: #e64545; }
+    button.secondary { background: #909399; }
+    button.secondary:hover { background: #7a7a7a; }
 
     textarea {
       flex: 1;
       margin-top: 10px;
       padding: 10px;
-      font-family: Consolas;
+      font-family: Consolas, monospace;
       font-size: 14px;
       border: 1px solid #ddd;
       border-radius: 4px;
       resize: none;
+    }
+
+    .button-group {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .status {
+      padding: 8px 12px;
+      border-radius: 4px;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+
+    .status.success { background: #e8f5e9; color: #2e7d32; }
+    .status.error { background: #ffebee; color: #c62828; }
+    .status.info { background: #e3f2fd; color: #1565c0; }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: #999;
     }
   </style>
 </head>
@@ -62,70 +129,180 @@
   <div class="container">
     <!-- 左侧：脚本列表 -->
     <div class="left">
-      <h3>BAT 脚本列表</h3>
-      <br>
+      <div class="header">
+        <h3>BAT 脚本列表</h3>
+        <button onclick="loadScripts()" class="secondary">刷新</button>
+      </div>
+
+      <!-- 绝对路径配置 -->
+      <div class="path-config">
+        <label>脚本目录路径：</label>
+        <input type="text" id="scriptPath" placeholder="例如：C:\Scripts" onchange="saveConfig()">
+      </div>
+
       <div id="fileList"></div>
-      <br>
-      <button onclick="loadBatFiles()">刷新列表</button>
     </div>
 
     <!-- 右侧：编辑区域 -->
     <div class="right">
-      <h3>编辑内容</h3>
-      <div style="display: flex; gap:10px; margin-top:10px;">
-        <button onclick="saveCurrentBat()">保存修改</button>
+      <div class="header">
+        <h3 id="editorTitle">编辑内容</h3>
       </div>
-      <textarea id="editor"></textarea>
+      <div class="button-group">
+        <button onclick="saveCurrentScript()">保存修改</button>
+        <button onclick="runCurrentScript()" class="secondary">运行选中脚本</button>
+      </div>
+      <textarea id="editor" placeholder="选择脚本后在此编辑..."></textarea>
+      <div id="statusMessage"></div>
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@tauri-apps/api@2"></script>
-  <script>
+  <script type="module">
+    import { invoke } from "https://cdn.jsdelivr.net/npm/@tauri-apps/api@2.0.0/dist/index.min.js";
+
     let currentFile = null;
+    let scriptPath = "";
 
-    // 加载所有 .bat 文件
-    async function loadBatFiles() {
-      const files = await TAURI.invoke("list_bat_files");
-      const list = document.getElementById("fileList");
-      list.innerHTML = "";
-
-      files.forEach(file => {
-        const div = document.createElement("div");
-        div.className = "script-item";
-
-        div.innerHTML = `
-          <span>${file}</span>
-          <div style="display:flex;gap:6px;">
-            <button onclick="editBat('${file}')">编辑</button>
-            <button onclick="runBat('${file}')">运行</button>
-          </div>
-        `;
-        list.appendChild(div);
-      });
+    // 显示状态消息
+    function showStatus(message, type = 'info') {
+      const statusEl = document.getElementById('statusMessage');
+      statusEl.className = `status ${type}`;
+      statusEl.textContent = message;
+      setTimeout(() => {
+        if (statusEl.textContent === message) {
+          statusEl.textContent = '';
+          statusEl.className = '';
+        }
+      }, 3000);
     }
 
-    // 编辑文件
-    async function editBat(filename) {
-      currentFile = filename;
-      const content = await TAURI.invoke("read_file", { path: filename });
-      document.getElementById("editor").value = content;
+    // 保存配置到 localStorage
+    function saveConfig() {
+      scriptPath = document.getElementById('scriptPath').value.trim();
+      localStorage.setItem('scriptPath', scriptPath);
+      loadScripts();
     }
 
-    // 保存文件
-    async function saveCurrentBat() {
-      if (!currentFile) return alert("请先选择文件");
-      const content = document.getElementById("editor").value;
-      await TAURI.invoke("write_file", { path: currentFile, content });
-      alert("保存成功！");
+    // 加载配置
+    function loadConfig() {
+      scriptPath = localStorage.getItem('scriptPath') || '';
+      document.getElementById('scriptPath').value = scriptPath;
     }
 
-    // 运行 BAT
-    async function runBat(filename) {
-      await TAURI.invoke("run_bat", { path: filename });
+    // 加载脚本列表
+    async function loadScripts() {
+      const list = document.getElementById('fileList');
+      
+      if (!scriptPath) {
+        list.innerHTML = '<div class="empty-state">请在上方配置脚本目录路径</div>';
+        return;
+      }
+
+      try {
+        const files = await invoke("list_scripts", { path: scriptPath });
+        list.innerHTML = '';
+
+        if (files.length === 0) {
+          list.innerHTML = '<div class="empty-state">目录中没有脚本文件</div>';
+          return;
+        }
+
+        files.forEach(filename => {
+          const div = document.createElement("div");
+          div.className = "script-item";
+          div.innerHTML = `
+            <span>${filename}</span>
+            <div style="display:flex;gap:6px;">
+              <button onclick="editScript('${filename}')">编辑</button>
+              <button onclick="runScript('${filename}')" class="secondary">运行</button>
+            </div>
+          `;
+          list.appendChild(div);
+        });
+
+        showStatus(`已加载 ${files.length} 个脚本`, 'success');
+      } catch (error) {
+        list.innerHTML = '<div class="empty-state">加载失败：' + error + '</div>';
+        showStatus('加载失败：' + error, 'error');
+      }
+    }
+
+    // 编辑脚本
+    async function editScript(filename) {
+      try {
+        const content = await invoke("read_file", { 
+          path: scriptPath + "\\" + filename 
+        });
+        currentFile = scriptPath + "\\" + filename;
+        document.getElementById('editor').value = content;
+        document.getElementById('editorTitle').textContent = '编辑：' + filename;
+        showStatus('已加载：' + filename, 'success');
+      } catch (error) {
+        showStatus('加载失败：' + error, 'error');
+      }
+    }
+
+    // 保存脚本
+    async function saveCurrentScript() {
+      if (!currentFile) {
+        showStatus('请先选择要编辑的脚本', 'error');
+        return;
+      }
+
+      const content = document.getElementById('editor').value;
+      
+      try {
+        await invoke("write_file", { 
+          path: currentFile, 
+          content: content 
+        });
+        showStatus('保存成功！', 'success');
+      } catch (error) {
+        showStatus('保存失败：' + error, 'error');
+      }
+    }
+
+    // 运行脚本（根据扩展名自动选择运行方式）
+    async function runScript(filename) {
+      const filePath = scriptPath + "\\" + filename;
+      const ext = filename.split('.').pop().toLowerCase();
+      
+      try {
+        if (ext === 'bat') {
+          await invoke("run_bat", { path: filePath });
+        } else if (ext === 'py') {
+          await invoke("run_python", { path: filePath });
+        }
+        showStatus('已运行：' + filename, 'info');
+      } catch (error) {
+        showStatus('运行失败：' + error, 'error');
+      }
+    }
+
+    // 运行当前选中的脚本
+    async function runCurrentScript() {
+      if (!currentFile) {
+        showStatus('请先选择要运行的脚本', 'error');
+        return;
+      }
+      
+      const filename = currentFile.split('\\').pop();
+      await runScript(filename);
     }
 
     // 初始化
-    window.onload = loadBatFiles;
+    window.onload = function() {
+      loadConfig();
+      loadScripts();
+    };
+
+    // 暴露函数到全局
+    window.loadScripts = loadScripts;
+    window.editScript = editScript;
+    window.runScript = runScript;
+    window.saveCurrentScript = saveCurrentScript;
+    window.runCurrentScript = runCurrentScript;
+    window.saveConfig = saveConfig;
   </script>
 </body>
 </html>

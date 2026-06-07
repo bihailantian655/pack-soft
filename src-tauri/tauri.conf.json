@@ -6,26 +6,17 @@
     "distDir": "../dist"
   },
   "package": {
-    "productName": "your-tauri-app",
+    "productName": "Script Manager",
     "version": "0.1.0"
   },
   "tauri": {
     "allowlist": {
-      "fs": {
-        "read": true,
-        "write": true,
-        "exists": true
-      },
-      "shell": {
-        "open": true,
-        "execute": true
-      }
+      "all": true
     },
-
     "bundle": {
       "active": true,
       "targets": "all",
-      "identifier": "com.tauri.app",
+      "identifier": "com.scriptmanager.app",
       "icon": [
         "icons/32x32.png",
         "icons/128x128.png",
@@ -35,13 +26,13 @@
       ]
     },
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data:; script-src 'self'"
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net"
     },
     "windows": [
       {
-        "title": "Tauri App",
-        "width": 800,
-        "height": 600
+        "title": "脚本管理器",
+        "width": 1000,
+        "height": 700
       }
     ]
   }
